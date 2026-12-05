@@ -1,57 +1,86 @@
 # install_python_in_venv_endeavouros
-This repository provides step-by-step instructions to install and use a specific Python version inside a virtual environment (venv) on EndeavourOS and Arch Linux.
+This repository provides step-by-step instructions to install a specific Python version from source and use it inside an isolated virtual environment (venv) on EndeavourOS and Arch Linux.
 <br><br>
 
 # Steps:
-## 1. Update & Install Dependencies
+
+## 1. Update System & Install Dependencies
+Update the system and install the tools and development libraries required to compile Python:
 ```bash
-sudo pacman -Syu
-sudo pacman -S --needed base-devel openssl zlib ncurses readline sqlite gdbm bzip2 expat xz tk libffi wget mpdecimal
+sudo pacman -Syu --needed base-devel openssl zlib ncurses readline sqlite \
+gdbm bzip2 expat xz tk libffi wget mpdecimal
 ```
-> Arch-based distributions do not support partial system upgrades. Complete the system update before installing dependencies.
+> `base-devel` provides the compiler and build tools. The other packages provide libraries used by Python features such as SSL, compression, SQLite, readline, Tkinter, and decimal arithmetic.
+>
+> Arch-based distributions do not support partial system upgrades. Always use `pacman -Syu` rather than `pacman -Sy` on its own.
 
 <br><br>
 
-## 2. Download & Compile a Specific Python Version
+## 2. Download & Extract Python Source
+Move to the temporary directory:
 ```bash
 cd /tmp
 ```
-> `/tmp` is a temporary directory on Linux. Its contents may be cleared when the system reboots. We will download and compile the source files here.
+> `/tmp` is a temporary directory on Linux. Its contents may be cleared when the system reboots, so it is a convenient place to download and extract source files.
 
-<br>Download and extract Python<br>Replace `3.13.13` with the version you need:
+Download and extract Python. Replace `3.13.13` with the version you need:
 ```bash
 wget https://www.python.org/ftp/python/3.13.13/Python-3.13.13.tgz
 tar -xf Python-3.13.13.tgz
 ```
 
-<br>Compile and install Python
+<br><br>
+
+## 3. Configure, Compile & Install Python
+Enter the extracted source directory:
 ```bash
 cd Python-3.13.13
+```
+
+Configure the build:
+```bash
 ./configure --enable-optimizations
+```
+> `--enable-optimizations` enables Profile-Guided Optimization (PGO). It can improve runtime performance, but it increases the build time.
+
+Compile Python:
+```bash
 make -j$(nproc)
+```
+> `-j$(nproc)` allows `make` to use the available CPU cores in parallel. If your system runs out of memory or becomes unresponsive, use a smaller number, such as `make -j2`.
+
+Install Python:
+```bash
 sudo make altinstall
 ```
-> We use `make altinstall` instead of `make install` to avoid overwriting the system's default `python3`. The default installation prefix is `/usr/local`.
+> Use `make altinstall` instead of `make install` to avoid replacing EndeavourOS/Arch Linux's default `python3` executable. With the default installation prefix, the versioned executable is installed at `/usr/local/bin/python3.13`.
 
 <br><br>
 
-## 3. Create a Virtual Environment
-You can name your venv. Here we use `myenv`.
+## 4. Create a Virtual Environment
+Move to your home directory:
 ```bash
 cd ~
+```
+
+Create a virtual environment named `myenv`:
+```bash
 /usr/local/bin/python3.13 -m venv myenv
 ```
-> If you install a different major/minor Python version, replace `python3.13` with the corresponding executable name.
+> You can choose any name for your virtual environment. A venv keeps project packages isolated from the system Python and from other projects. If you install another Python version, use its corresponding executable path.
 
 <br><br>
 
-## 4. Activate the Environment
+## 5. Activate the Environment
 ```bash
 source myenv/bin/activate
 ```
+> After activation, your shell prompt usually displays the environment name. Python and pip commands will now use this virtual environment.
+
 <br><br>
 
-## 5. Verify Python Version
+## 6. Verify Python Installation
+Check the Python version:
 ```bash
 python --version
 ```
@@ -59,15 +88,79 @@ Expected output for this example:
 ```text
 Python 3.13.13
 ```
-Verify that the main optional modules are available:
+
+Check that important standard-library extensions are available:
 ```bash
-python -c "import ssl, sqlite3, bz2, lzma, ctypes, tkinter, readline, decimal; print('OK')"
+python -c "import ssl, sqlite3, bz2, lzma, ctypes, tkinter, readline, decimal; print('All checks passed')"
 ```
+> Run these checks while the virtual environment is active.
+
 <br><br>
 
-## 6. Deactivate the Environment
+## 7. Upgrade pip & Install Packages
+Upgrade pip inside the virtual environment:
+```bash
+python -m pip install --upgrade pip
+```
+
+For example, install common scientific and machine-learning packages:
+```bash
+python -m pip install numpy scipy pandas matplotlib scikit-learn
+```
+> These are example packages. Install only the libraries required by your project. Using `python -m pip` helps ensure that packages are installed into the currently active environment.
+
+<br><br>
+
+## 8. Deactivate the Environment
+When you finish working:
 ```bash
 deactivate
 ```
+> Deactivation returns your shell to the system environment. Your virtual environment and installed packages remain available for the next time you activate it.
 
-> EndeavourOS and Arch Linux are rolling-release distributions. After a major system library update, a locally compiled Python installation may need to be rebuilt. Install Python packages inside your virtual environment instead of modifying the system Python with pip.
+<br><br>
+
+## 9. Important Notes
+- Do not replace or manually modify EndeavourOS/Arch Linux's system Python. System tools may depend on it.
+- Do not use `sudo pip install` to install project packages. Activate your venv and use `python -m pip` instead.
+- A Python version compiled from source is installed under `/usr/local` by default and is not managed by `pacman`. You must compile and install a newer version yourself when you want to update it.
+- EndeavourOS and Arch Linux are rolling-release distributions. After major system library updates, a locally compiled Python installation may need to be rebuilt.
+- A virtual environment is associated with the Python interpreter used to create it. If you remove that interpreter or change to a different Python version, create a new venv.
+- If an optional module is missing, install its corresponding development library, then clean and rebuild Python as described in the Troubleshooting section.
+
+<br><br>
+
+## 10. Troubleshooting
+
+**Python command is not found**
+
+Check whether the versioned executable exists:
+```bash
+/usr/local/bin/python3.13 --version
+```
+If this works, use the full path when creating the venv. You can also check whether `/usr/local/bin` is included in your `PATH`.
+
+**An optional module cannot be imported**
+
+The required development library may have been missing when Python was configured. Install the missing dependency, return to the Python source directory, and rebuild:
+```bash
+make distclean
+./configure --enable-optimizations
+make -j$(nproc)
+sudo make altinstall
+```
+
+**pip is not available inside the virtual environment**
+
+Activate the environment and run:
+```bash
+python -m ensurepip --upgrade
+python -m pip install --upgrade pip
+```
+
+<br><br>
+
+## References
+- [Python 3.13 Downloads](https://www.python.org/downloads/)
+- [Python Developer's Guide – Setup and Building](https://devguide.python.org/getting-started/setup-building/)
+- [Python 3.13 – Configure and Build Options](https://docs.python.org/3.13/using/configure.html)
